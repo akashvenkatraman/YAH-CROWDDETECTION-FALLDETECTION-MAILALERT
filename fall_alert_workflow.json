@@ -1,0 +1,312 @@
+{
+    "name": "Visual Assistant — Humanized Alert Workflow",
+    "nodes": [
+        {
+            "parameters": {
+                "httpMethod": "POST",
+                "path": "trigger-fall-alert",
+                "options": {}
+            },
+            "id": "webhook-trigger",
+            "name": "Webhook Trigger",
+            "type": "n8n-nodes-base.webhook",
+            "typeVersion": 1,
+            "position": [
+                100,
+                300
+            ]
+        },
+        {
+            "parameters": {
+                "pollTimes": {
+                    "item": [
+                        {
+                            "mode": "everyMinute"
+                        }
+                    ]
+                }
+            },
+            "id": "schedule-trigger",
+            "name": "Schedule Trigger (30s)",
+            "type": "n8n-nodes-base.cron",
+            "typeVersion": 1,
+            "position": [
+                100,
+                460
+            ]
+        },
+        {
+            "parameters": {
+                "tableName": "va_caretaker_config",
+                "filters": {
+                    "item": [
+                        {
+                            "column": "fall_detected",
+                            "operator": "equal",
+                            "value": "true"
+                        },
+                        {
+                            "column": "alert_sent",
+                            "operator": "equal",
+                            "value": "false"
+                        }
+                    ]
+                }
+            },
+            "id": "fetch-alert",
+            "name": "Fetch Alert from Supabase",
+            "type": "n8n-nodes-base.supabase",
+            "typeVersion": 1,
+            "position": [
+                350,
+                380
+            ]
+        },
+        {
+            "parameters": {
+                "conditions": {
+                    "string": [
+                        {
+                            "value1": "={{ $node[\"Fetch Alert from Supabase\"].json[\"id\"] }}",
+                            "operation": "isNotEmpty"
+                        }
+                    ]
+                }
+            },
+            "id": "check-alert-exists",
+            "name": "Check Alert Exists",
+            "type": "n8n-nodes-base.if",
+            "typeVersion": 1,
+            "position": [
+                550,
+                380
+            ]
+        },
+        {
+            "parameters": {
+                "sendTo": "={{ $node[\"Fetch Alert from Supabase\"].json[\"caretaker_email\"] }}",
+                "subject": "🚨 EMERGENCY: Fall Detected",
+                "message": "🚨 Critical Alert: Fall detected for {{ $node[\"Fetch Alert from Supabase\"].json[\"person_name\"] }}.\nLocation: https://maps.google.com/?q={{ $node[\"Fetch Alert from Supabase\"].json[\"lat\"] }},{{ $node[\"Fetch Alert from Supabase\"].json[\"lon\"] }}",
+                "options": {}
+            },
+            "id": "send-gmail",
+            "name": "Send Gmail Alert",
+            "type": "n8n-nodes-base.gmail",
+            "typeVersion": 2,
+            "position": [
+                750,
+                240
+            ]
+        },
+        {
+            "parameters": {
+                "from": "YOUR_TWILIO_NUMBER",
+                "to": "={{ $node[\"Fetch Alert from Supabase\"].json[\"caretaker_phone\"] }}",
+                "message": "🚨 FALL DETECTED: {{ $node[\"Fetch Alert from Supabase\"].json[\"person_name\"] }}. Check video clip in dashboard."
+            },
+            "id": "send-twilio",
+            "name": "Send Twilio SMS",
+            "type": "n8n-nodes-base.twilio",
+            "typeVersion": 1,
+            "position": [
+                750,
+                520
+            ]
+        },
+        {
+            "parameters": {
+                "mode": "append"
+            },
+            "id": "merge-notifications",
+            "name": "Merge Notifications",
+            "type": "n8n-nodes-base.merge",
+            "typeVersion": 1,
+            "position": [
+                950,
+                380
+            ]
+        },
+        {
+            "parameters": {
+                "operation": "update",
+                "tableName": "va_caretaker_config",
+                "updateKey": "id",
+                "id": "={{ $node[\"Fetch Alert from Supabase\"].json[\"id\"] }}",
+                "columns": {
+                    "column": [
+                        {
+                            "name": "alert_sent",
+                            "value": "true"
+                        }
+                    ]
+                }
+            },
+            "id": "reset-alert",
+            "name": "Reset Alert Status",
+            "type": "n8n-nodes-base.supabase",
+            "typeVersion": 1,
+            "position": [
+                1150,
+                380
+            ]
+        },
+        {
+            "parameters": {},
+            "id": "error-trigger",
+            "name": "Error Trigger",
+            "type": "n8n-nodes-base.errorTrigger",
+            "typeVersion": 1,
+            "position": [
+                100,
+                750
+            ]
+        },
+        {
+            "parameters": {
+                "values": {
+                    "string": [
+                        {
+                            "name": "error_msg",
+                            "value": "={{ $node[\"Error Trigger\"].json[\"message\"] }}"
+                        }
+                    ]
+                }
+            },
+            "id": "log-error",
+            "name": "Log Error Details",
+            "type": "n8n-nodes-base.set",
+            "typeVersion": 1,
+            "position": [
+                300,
+                750
+            ]
+        },
+        {
+            "parameters": {
+                "sendTo": "YOUR_ADMIN_EMAIL",
+                "subject": "n8n Workflow Error — Visual Assistant",
+                "message": "The fall alert workflow encountered an error:\n{{ $node[\"Log Error Details\"].json[\"error_msg\"] }}",
+                "options": {}
+            },
+            "id": "send-admin-error",
+            "name": "Send Admin Error Alert",
+            "type": "n8n-nodes-base.gmail",
+            "typeVersion": 2,
+            "position": [
+                500,
+                750
+            ]
+        }
+    ],
+    "connections": {
+        "Webhook Trigger": {
+            "main": [
+                [
+                    {
+                        "node": "Fetch Alert from Supabase",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Schedule Trigger (30s)": {
+            "main": [
+                [
+                    {
+                        "node": "Fetch Alert from Supabase",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Fetch Alert from Supabase": {
+            "main": [
+                [
+                    {
+                        "node": "Check Alert Exists",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Check Alert Exists": {
+            "main": [
+                [
+                    {
+                        "node": "Send Gmail Alert",
+                        "type": "main",
+                        "index": 0
+                    }
+                ],
+                [
+                    {
+                        "node": "Send Twilio SMS",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Send Gmail Alert": {
+            "main": [
+                [
+                    {
+                        "node": "Merge Notifications",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Send Twilio SMS": {
+            "main": [
+                [
+                    {
+                        "node": "Merge Notifications",
+                        "type": "main",
+                        "index": 1
+                    }
+                ]
+            ]
+        },
+        "Merge Notifications": {
+            "main": [
+                [
+                    {
+                        "node": "Reset Alert Status",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Error Trigger": {
+            "main": [
+                [
+                    {
+                        "node": "Log Error Details",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Log Error Details": {
+            "main": [
+                [
+                    {
+                        "node": "Send Admin Error Alert",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        }
+    },
+    "active": false,
+    "settings": {},
+    "id": 1
+}

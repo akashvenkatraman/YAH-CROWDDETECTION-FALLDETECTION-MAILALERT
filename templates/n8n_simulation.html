@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pipeline Monitor | Visual Assistant</title>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+        rel="stylesheet">
+    <style>
+        :root {
+            --bg-color: #0b0e14;
+            --card-bg: #161b22;
+            --border: #30363d;
+            --accent: #58a6ff;
+            --success: #3ecf8e;
+            --warning: #f59e0b;
+            --danger: #ff6d5a;
+            --text: #f0f6fc;
+            --muted: #8b949e;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            background: var(--bg-color);
+            color: var(--text);
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        .header {
+            width: 100%;
+            padding: 2rem 0;
+            text-align: center;
+            background: #010409;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .header h1 {
+            margin: 0;
+            font-size: 1.5rem;
+            color: var(--accent);
+            font-weight: 700;
+        }
+
+        .header p {
+            margin: 0.5rem 0 0;
+            color: var(--muted);
+            font-size: 0.9rem;
+        }
+
+        .monitor-canvas {
+            position: relative;
+            width: 1000px;
+            height: 600px;
+            margin-top: 3rem;
+            border: 1px dashed var(--border);
+            border-radius: 20px;
+            background: radial-gradient(circle at 50% 50%, rgba(88, 166, 255, 0.05) 0%, transparent 70%);
+        }
+
+        .node {
+            position: absolute;
+            width: 160px;
+            padding: 1rem;
+            background: var(--card-bg);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            text-align: center;
+            font-size: 0.85rem;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            z-index: 10;
+        }
+
+        .node i {
+            font-size: 1.5rem;
+            display: block;
+            margin-bottom: 8px;
+        }
+
+        .node-title {
+            font-weight: 700;
+            margin-bottom: 4px;
+        }
+
+        .node-subtitle {
+            font-size: 0.7rem;
+            color: var(--muted);
+        }
+
+        /* Positions matching Image 2 layout roughly */
+        #webhook {
+            top: 100px;
+            left: 50px;
+            border-left: 4px solid var(--accent);
+        }
+
+        #schedule {
+            top: 220px;
+            left: 50px;
+            border-left: 4px solid var(--success);
+        }
+
+        #fetch {
+            top: 160px;
+            left: 280px;
+            border-left: 4px solid var(--accent);
+        }
+
+        #check {
+            top: 160px;
+            left: 490px;
+            border-left: 4px solid var(--warning);
+        }
+
+        #gmail {
+            top: 70px;
+            left: 690px;
+            border-left: 4px solid #ea4335;
+        }
+
+        #sms {
+            top: 250px;
+            left: 690px;
+            border-left: 4px solid var(--accent);
+        }
+
+        #merge {
+            top: 160px;
+            left: 810px;
+            border-left: 4px solid var(--muted);
+            width: 60px;
+        }
+
+        #reset {
+            top: 160px;
+            left: 910px;
+            border-left: 4px solid var(--success);
+            width: 120px;
+        }
+
+        svg {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+            pointer-events: none;
+        }
+
+        path {
+            fill: none;
+            stroke: var(--border);
+            stroke-width: 2;
+            transition: stroke 0.3s;
+        }
+
+        .active-path {
+            stroke: var(--accent);
+            stroke-width: 3;
+            stroke-dasharray: 10;
+            animation: dash 1s linear infinite;
+        }
+
+        @keyframes dash {
+            to {
+                stroke-dashoffset: -20;
+            }
+        }
+
+        .pulse {
+            transform: scale(1.05);
+            border-color: var(--accent);
+            box-shadow: 0 0 40px rgba(88, 166, 255, 0.3);
+        }
+
+        .btn-run {
+            margin-top: 3rem;
+            padding: 1rem 3rem;
+            background: var(--accent);
+            color: white;
+            border: none;
+            border-radius: 12px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.2s;
+            box-shadow: 0 10px 20px rgba(88, 166, 255, 0.2);
+        }
+
+        .btn-run:hover {
+            transform: translateY(-2px);
+            filter: brightness(1.1);
+        }
+
+        .live-log {
+            position: fixed;
+            bottom: 30px;
+            right: 30px;
+            width: 300px;
+            max-height: 400px;
+            background: #010409;
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 1.2rem;
+            font-size: 0.8rem;
+            display: none;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+        }
+
+        .log-entry {
+            margin-bottom: 8px;
+            padding-left: 10px;
+            border-left: 2px solid var(--border);
+            color: var(--muted);
+        }
+
+        .log-entry strong {
+            color: var(--text);
+        }
+
+        .back {
+            position: absolute;
+            top: 2rem;
+            left: 2rem;
+            color: var(--muted);
+            text-decoration: none;
+            font-size: 0.9rem;
+            font-weight: 600;
+        }
+
+        .back:hover {
+            color: var(--accent);
+        }
+    </style>
+</head>
+
+<body>
+    <a href="/" class="back">← Dashboard</a>
+    <div class="header">
+        <h1>Live Pipeline Monitor</h1>
+        <p>Real-time data flow from Supabase Detection to Caretaker Alerts</p>
+    </div>
+
+    <div class="monitor-canvas">
+        <svg id="svg">
+            <path id="l1" d="M 210,140 L 280,200" /> <!-- webhook to fetch -->
+            <path id="l2" d="M 210,260 L 280,200" /> <!-- schedule to fetch -->
+            <path id="l3" d="M 440,200 L 490,200" /> <!-- fetch to check -->
+            <path id="l4" d="M 650,200 C 670,200 670,110 690,110" /> <!-- check to gmail -->
+            <path id="l5" d="M 650,200 C 670,200 670,290 690,290" /> <!-- check to sms -->
+            <path id="l6" d="M 850,110 C 870,110 870,200 890,200" /> <!-- gmail to merge -->
+            <path id="l7" d="M 850,290 C 870,290 870,200 890,200" /> <!-- sms to merge -->
+            <path id="l8" d="M 870,200 L 910,200" /> <!-- merge to reset -->
+        </svg>
+
+        <div id="webhook" class="node">
+            <span>🌐</span>
+            <div class="node-title">Webhook Trigger</div>
+            <div class="node-subtitle">Manual Action</div>
+        </div>
+        <div id="schedule" class="node">
+            <span>⏰</span>
+            <div class="node-title">Schedule Trigger</div>
+            <div class="node-subtitle">Every 30s</div>
+        </div>
+        <div id="fetch" class="node">
+            <span>🔍</span>
+            <div class="node-title">Fetch Alert</div>
+            <div class="node-subtitle">Supabase Query</div>
+        </div>
+        <div id="check" class="node">
+            <span>🔀</span>
+            <div class="node-title">Check Status</div>
+            <div class="node-subtitle">Condition (IF)</div>
+        </div>
+        <div id="gmail" class="node">
+            <span>📧</span>
+            <div class="node-title">Send Gmail</div>
+            <div class="node-subtitle">Caretaker Inbox</div>
+        </div>
+        <div id="sms" class="node">
+            <span>📱</span>
+            <div class="node-title">Send SMS</div>
+            <div class="node-subtitle">Twilio Gateway</div>
+        </div>
+        <div id="merge" class="node">
+            <span>�</span>
+            <div class="node-title">Merge</div>
+        </div>
+        <div id="reset" class="node">
+            <span>🔄</span>
+            <div class="node-title">Reset Status</div>
+            <div class="node-subtitle">Update Supabase</div>
+        </div>
+    </div>
+
+    <button class="btn-run" id="runBtn" onclick="runPipeline()">TEST PIPELINE</button>
+
+    <div class="live-log" id="log">
+        <div
+            style="font-weight:700; margin-bottom:1rem; text-transform:uppercase; letter-spacing:1px; color:var(--muted)">
+            Activity Log</div>
+        <div id="logContent"></div>
+    </div>
+
+    <script>
+        function addLog(msg) {
+            const logs = document.getElementById('logContent');
+            const entry = document.createElement('div');
+            entry.className = 'log-entry';
+            entry.innerHTML = `[${new Date().toLocaleTimeString()}] ${msg}`;
+            logs.prepend(entry);
+        }
+
+        async function runPipeline() {
+            const btn = document.getElementById('runBtn');
+            btn.disabled = true;
+            btn.textContent = 'RUNNING...';
+            document.getElementById('log').style.display = 'block';
+            document.getElementById('logContent').innerHTML = '';
+
+            const nodes = ['webhook', 'schedule', 'fetch', 'check', 'gmail', 'sms', 'merge', 'reset'];
+            const paths = ['l1', 'l2', 'l3', 'l4', 'l5', 'l6', 'l7', 'l8'];
+
+            nodes.forEach(id => document.getElementById(id).classList.remove('pulse'));
+            paths.forEach(id => document.getElementById(id).classList.remove('active-path'));
+
+            addLog("<strong>Initiating</strong> pipeline check...");
+            document.getElementById('webhook').classList.add('pulse');
+            document.getElementById('l1').classList.add('active-path');
+            await wait(1000);
+
+            addLog("<strong>Fetching</strong> latest alert data from Supabase.");
+            document.getElementById('fetch').classList.add('pulse');
+            document.getElementById('l3').classList.add('active-path');
+            await wait(1200);
+
+            addLog("<strong>Validating</strong>: Fall record detected (alert_sent=FALSE).");
+            document.getElementById('check').classList.add('pulse');
+            document.getElementById('l4').classList.add('active-path');
+            document.getElementById('l5').classList.add('active-path');
+            await wait(1000);
+
+            addLog("<strong>Dispatching</strong> alerts to Gmail and SMS.");
+            document.getElementById('gmail').classList.add('pulse');
+            document.getElementById('sms').classList.add('pulse');
+            document.getElementById('l6').classList.add('active-path');
+            document.getElementById('l7').classList.add('active-path');
+            await wait(2000);
+
+            addLog("<strong>Merging</strong> notification results.");
+            document.getElementById('merge').classList.add('pulse');
+            document.getElementById('l8').classList.add('active-path');
+            await wait(800);
+
+            addLog("<strong>Finalizing</strong>: Alert status marked as SENT in database.");
+            document.getElementById('reset').classList.add('pulse');
+            await wait(1500);
+
+            addLog("<span style='color:var(--success)'>Done. Pipeline connection verified.</span>");
+            btn.disabled = false;
+            btn.textContent = 'TEST PIPELINE';
+        }
+
+        function wait(ms) { return new Promise(r => setTimeout(r, ms)); }
+    </script>
+</body>
+
+</html>

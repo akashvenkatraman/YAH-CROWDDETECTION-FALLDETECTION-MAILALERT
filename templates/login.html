@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Visual Assistant — Login</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap"
+        rel="stylesheet" />
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box
+        }
+
+        :root {
+            --bg: #0d1117;
+            --surface: #161b22;
+            --surface2: #1c2128;
+            --border: #21262d;
+            --accent: #1f6feb;
+            --accent2: #388bfd;
+            --green: #3fb950;
+            --red: #f85149;
+            --text: #e6edf3;
+            --muted: #8b949e;
+        }
+
+        html,
+        body {
+            height: 100%;
+            font-family: 'Inter', sans-serif;
+            background: var(--bg);
+            color: var(--text)
+        }
+
+        .login-wrap {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .login-card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 40px;
+            width: 100%;
+            max-width: 420px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, .4);
+        }
+
+        .login-logo {
+            text-align: center;
+            margin-bottom: 24px;
+        }
+
+        .login-logo .icon {
+            font-size: 48px;
+            margin-bottom: 8px
+        }
+
+        .login-logo h1 {
+            font-size: 22px;
+            font-weight: 700;
+            letter-spacing: -.3px
+        }
+
+        .login-logo p {
+            font-size: 13px;
+            color: var(--muted);
+            margin-top: 4px
+        }
+
+        .form-group {
+            margin-bottom: 16px
+        }
+
+        .form-group label {
+            display: block;
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--muted);
+            margin-bottom: 6px;
+            text-transform: uppercase;
+            letter-spacing: .5px;
+        }
+
+        .form-group input {
+            width: 100%;
+            background: var(--surface2);
+            border: 1px solid var(--border);
+            color: var(--text);
+            padding: 12px 14px;
+            border-radius: 10px;
+            font-size: 14px;
+            font-family: inherit;
+            outline: none;
+            transition: border-color .2s;
+        }
+
+        .form-group input:focus {
+            border-color: var(--accent)
+        }
+
+        .btn-login {
+            width: 100%;
+            padding: 12px;
+            border-radius: 10px;
+            border: none;
+            background: var(--accent);
+            color: #fff;
+            font-size: 15px;
+            font-weight: 600;
+            cursor: pointer;
+            font-family: inherit;
+            margin-top: 8px;
+            transition: background .2s;
+        }
+
+        .btn-login:hover {
+            background: var(--accent2)
+        }
+
+        .btn-login:active {
+            transform: scale(.98)
+        }
+
+        .error-msg {
+            background: rgba(248, 81, 73, .12);
+            border: 1px solid var(--red);
+            color: var(--red);
+            padding: 10px 14px;
+            border-radius: 8px;
+            font-size: 13px;
+            margin-bottom: 16px;
+            display: none;
+        }
+
+        .error-msg.show {
+            display: block
+        }
+
+        .register-link {
+            text-align: center;
+            margin-top: 20px;
+            font-size: 13px;
+            color: var(--muted);
+        }
+
+        .register-link a {
+            color: var(--accent2);
+            text-decoration: none;
+            font-weight: 600
+        }
+
+        .register-link a:hover {
+            text-decoration: underline
+        }
+
+        .footer-note {
+            text-align: center;
+            margin-top: 24px;
+            font-size: 11px;
+            color: var(--muted);
+            opacity: .6;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="login-wrap">
+        <div class="login-card">
+            <div class="login-logo">
+                <div class="icon">👁</div>
+                <h1>Visual Assistant</h1>
+                <p>Crowd & Safety Intelligence</p>
+            </div>
+
+            <div class="error-msg {% if error %}show{% endif %}" id="errorMsg">
+                {{ error or '' }}
+            </div>
+
+            <form method="POST" action="/login">
+                <div class="form-group">
+                    <label>Username</label>
+                    <input type="text" name="username" placeholder="Enter your username" required autofocus />
+                </div>
+                <div class="form-group">
+                    <label>Password</label>
+                    <input type="password" name="password" placeholder="Enter your password" required />
+                </div>
+                <button type="submit" class="btn-login">🔐 Sign In</button>
+            </form>
+
+            <div class="register-link">
+                Don't have an account? <a href="/register">Create one</a>
+            </div>
+
+            <div class="footer-note">
+                Visual Assistant v2.0 — Multi-User Edition
+            </div>
+        </div>
+    </div>
+</body>
+
+</html>

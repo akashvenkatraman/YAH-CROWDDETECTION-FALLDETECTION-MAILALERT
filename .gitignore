@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+incidents/
+*.mp4
+*.jpg
+*.jpeg
+*.png
+.DS_Store
+.env
+.env
+.idea/
+.vscode/
+*.log

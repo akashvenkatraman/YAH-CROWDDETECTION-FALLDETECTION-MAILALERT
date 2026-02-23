@@ -1,0 +1,1768 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Visual Assistant — Safety Dashboard</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+  <!-- PWA Foundation -->
+  <link rel="manifest" href="/static/manifest.json">
+  <meta name="theme-color" content="#0f172a">
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/static/sw.js').then(reg => {
+          console.log('PWA ServiceWorker registered');
+        }).catch(err => {
+          console.log('PWA ServiceWorker failed:', err);
+        });
+      });
+    }
+  </script>
+  <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap"
+    rel="stylesheet" />
+  <style>
+    /* ── Reset & Base ─────────────────────────────────────────────── */
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box
+    }
+
+    :root {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --surface2: #1c2128;
+      --border: #21262d;
+      --accent: #1f6feb;
+      --accent2: #388bfd;
+      --green: #3fb950;
+      --orange: #d29922;
+      --red: #f85149;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --yellow: #e3b341;
+      --purple: #bc8cff;
+    }
+
+    html,
+    body {
+      height: 100%;
+      font-family: 'Inter', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      overflow: hidden
+    }
+
+    /* ── Scrollbar ──────────────────────────────────────── */
+    ::-webkit-scrollbar {
+      width: 5px
+    }
+
+    ::-webkit-scrollbar-track {
+      background: var(--surface)
+    }
+
+    ::-webkit-scrollbar-thumb {
+      background: var(--border);
+      border-radius: 3px
+    }
+
+    /* ── Layout ─────────────────────────────────────────── */
+    .app {
+      display: flex;
+      flex-direction: column;
+      height: 100vh
+    }
+
+    /* Top bar */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 20px;
+      height: 54px;
+      background: linear-gradient(90deg, #0d1117 0%, #1a2332 50%, #0d1117 100%);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: -.3px
+    }
+
+    .logo span {
+      font-size: 22px
+    }
+
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 12px
+    }
+
+    .status-pill {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 12px;
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: 500;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+    }
+
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--muted);
+      flex-shrink: 0
+    }
+
+    .status-dot.active {
+      background: var(--green);
+      box-shadow: 0 0 8px var(--green)
+    }
+
+    .status-dot.impact {
+      background: var(--red);
+      box-shadow: 0 0 12px var(--red);
+      animation: pulse 0.5s infinite
+    }
+
+    @keyframes pulse {
+
+      0%,
+      100% {
+        opacity: 1
+      }
+
+      50% {
+        opacity: .4
+      }
+    }
+
+    /* Body */
+    .body {
+      display: flex;
+      flex: 1;
+      overflow: hidden
+    }
+
+    /* ── Camera pane ──────────────────────────────────────── */
+    .camera-pane {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      padding: 12px;
+      gap: 8px;
+      overflow: hidden;
+    }
+
+    .camera-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between
+    }
+
+    .camera-header h2 {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--muted)
+    }
+
+    .cam-btns {
+      display: flex;
+      gap: 8px
+    }
+
+    .feed-wrap {
+      flex: 1;
+      border-radius: 12px;
+      overflow: hidden;
+      background: #000;
+      border: 1px solid var(--border);
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 0;
+    }
+
+    .feed-wrap img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain
+    }
+
+    .placeholder {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      color: var(--muted);
+    }
+
+    .placeholder .emoji {
+      font-size: 56px;
+      opacity: .35
+    }
+
+    .placeholder p {
+      font-size: 14px
+    }
+
+    .placeholder .hint {
+      font-size: 12px;
+      opacity: .6
+    }
+
+    /* Impact overlay */
+    .impact-overlay {
+      position: absolute;
+      inset: 0;
+      border: 4px solid var(--red);
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(200, 0, 0, .12);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity .2s;
+    }
+
+    .impact-overlay.show {
+      opacity: 1;
+      animation: impactFlash .5s infinite
+    }
+
+    @keyframes impactFlash {
+
+      0%,
+      100% {
+        background: rgba(200, 0, 0, .12)
+      }
+
+      50% {
+        background: rgba(200, 0, 0, .25)
+      }
+    }
+
+    .impact-banner {
+      background: var(--red);
+      color: #fff;
+      font-weight: 700;
+      padding: 10px 24px;
+      border-radius: 8px;
+      font-size: 15px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* Source row */
+    .source-row {
+      display: flex;
+      align-items: center;
+      gap: 8px
+    }
+
+    .source-row label {
+      font-size: 12px;
+      color: var(--muted);
+      white-space: nowrap
+    }
+
+    .source-row input {
+      flex: 1;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 5px 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-family: inherit;
+      outline: none;
+    }
+
+    .source-row input:focus {
+      border-color: var(--accent)
+    }
+
+    /* ── Right sidebar ───────────────────────────────────── */
+    .sidebar {
+      width: 340px;
+      flex-shrink: 0;
+      border-left: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* Tabs */
+    .tabs {
+      display: flex;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+      flex-shrink: 0;
+    }
+
+    .tab {
+      flex: 1;
+      padding: 10px 4px;
+      font-size: 11px;
+      font-weight: 600;
+      text-align: center;
+      cursor: pointer;
+      color: var(--muted);
+      border-bottom: 2px solid transparent;
+      transition: all .2s;
+      user-select: none;
+    }
+
+    .tab:hover {
+      color: var(--text)
+    }
+
+    .tab.active {
+      color: var(--accent2);
+      border-bottom-color: var(--accent2)
+    }
+
+    .tab-content {
+      flex: 1;
+      overflow-y: auto;
+      display: none;
+      padding: 12px
+    }
+
+    .tab-content.active {
+      display: block
+    }
+
+    /* ── Cards ────────────────────────────────────────────── */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      margin-bottom: 10px;
+    }
+
+    .card-title {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: .6px;
+      margin-bottom: 12px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* ── Crowd stats ──────────────────────────────────────── */
+    .crowd-level {
+      text-align: center;
+      font-size: 36px;
+      font-weight: 800;
+      letter-spacing: -1px;
+      margin-bottom: 8px;
+      transition: color .4s;
+    }
+
+    .crowd-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      margin-bottom: 8px
+    }
+
+    .stat-box {
+      background: var(--surface2);
+      border-radius: 8px;
+      padding: 8px 4px;
+      text-align: center;
+      border: 1px solid var(--border);
+    }
+
+    .stat-box .emoji {
+      font-size: 16px
+    }
+
+    .stat-box .val {
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--yellow)
+    }
+
+    .stat-box .lbl {
+      font-size: 9px;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: .4px
+    }
+
+    .motion-badge {
+      text-align: center;
+      font-size: 11px;
+      font-weight: 500;
+      padding: 3px 8px;
+      border-radius: 12px;
+      display: inline-block;
+      background: var(--surface2);
+      color: var(--muted);
+      margin: 0 auto 6px;
+      display: block;
+    }
+
+    /* Impact alert card */
+    .impact-card {
+      background: rgba(248, 81, 73, .12);
+      border: 1px solid var(--red);
+      border-radius: 10px;
+      padding: 12px;
+      margin-bottom: 10px;
+      display: none;
+      animation: impactCardPulse 1s infinite;
+    }
+
+    .impact-card.show {
+      display: block
+    }
+
+    @keyframes impactCardPulse {
+
+      0%,
+      100% {
+        border-color: var(--red)
+      }
+
+      50% {
+        border-color: #ff8784
+      }
+    }
+
+    .impact-card-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--red);
+      margin-bottom: 4px
+    }
+
+    .impact-card-msg {
+      font-size: 12px;
+      color: #fca5a5
+    }
+
+    /* ── Controls: Buttons ────────────────────────────────── */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 8px 16px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      border: none;
+      outline: none;
+      font-family: inherit;
+      transition: all .15s;
+      user-select: none;
+    }
+
+    .btn:active {
+      transform: scale(.97)
+    }
+
+    .btn-green {
+      background: var(--green);
+      color: #000
+    }
+
+    .btn-green:hover {
+      background: #58d668
+    }
+
+    .btn-red {
+      background: var(--red);
+      color: #fff
+    }
+
+    .btn-red:hover {
+      background: #ff6b65
+    }
+
+    .btn-accent {
+      background: var(--accent);
+      color: #fff
+    }
+
+    .btn-accent:hover {
+      background: var(--accent2)
+    }
+
+    .btn-ghost {
+      background: var(--surface2);
+      color: var(--text);
+      border: 1px solid var(--border)
+    }
+
+    .btn-ghost:hover {
+      background: var(--border)
+    }
+
+    .btn-danger-ghost {
+      background: rgba(248, 81, 73, .1);
+      color: var(--red);
+      border: 1px solid rgba(248, 81, 73, .3)
+    }
+
+    .btn-danger-ghost:hover {
+      background: rgba(248, 81, 73, .2)
+    }
+
+    .btn:disabled {
+      opacity: .45;
+      cursor: not-allowed;
+      pointer-events: none
+    }
+
+    .btn-sm {
+      padding: 5px 10px;
+      font-size: 12px
+    }
+
+    .btn-full {
+      width: 100%
+    }
+
+    /* ── Sliders & Toggles ────────────────────────────────── */
+    .ctrl-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px
+    }
+
+    .ctrl-row label {
+      font-size: 12px;
+      color: var(--muted);
+      min-width: 100px
+    }
+
+    .ctrl-row .val-display {
+      font-size: 12px;
+      color: var(--yellow);
+      min-width: 34px;
+      text-align: right;
+      font-family: 'JetBrains Mono', mono
+    }
+
+    input[type=range] {
+      flex: 1;
+      -webkit-appearance: none;
+      appearance: none;
+      height: 4px;
+      border-radius: 2px;
+      background: var(--border);
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type=range]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--accent2);
+      box-shadow: 0 0 6px rgba(56, 139, 253, .6);
+    }
+
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px
+    }
+
+    .toggle-row label {
+      font-size: 12px;
+      color: var(--text)
+    }
+
+    .toggle {
+      width: 36px;
+      height: 20px;
+      border-radius: 10px;
+      background: var(--border);
+      position: relative;
+      cursor: pointer;
+      transition: background .2s;
+      flex-shrink: 0;
+    }
+
+    .toggle.on {
+      background: var(--accent)
+    }
+
+    .toggle::after {
+      content: '';
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #fff;
+      transition: transform .2s;
+    }
+
+    .toggle.on::after {
+      transform: translateX(16px)
+    }
+
+    /* ── OCR log ──────────────────────────────────────────── */
+    .log-box {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px;
+      font-family: 'JetBrains Mono', mono;
+      font-size: 11px;
+      height: 160px;
+      overflow-y: auto;
+      color: var(--text);
+      line-height: 1.6;
+    }
+
+    .log-entry {
+      padding: 2px 0;
+      border-bottom: 1px solid var(--border)
+    }
+
+    .log-entry:last-child {
+      border: none
+    }
+
+    .log-time {
+      color: var(--muted)
+    }
+
+    .log-text {
+      color: var(--green);
+      margin-left: 4px
+    }
+
+    /* Incident entry */
+    .inc-entry {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      margin-bottom: 6px;
+    }
+
+    .inc-time {
+      font-size: 10px;
+      color: var(--muted)
+    }
+
+    .inc-label {
+      font-size: 12px;
+      color: var(--red);
+      font-weight: 600;
+      margin: 2px 0
+    }
+
+    .inc-status {
+      font-size: 11px;
+      color: var(--green)
+    }
+
+    /* Settings form */
+    .form-group {
+      margin-bottom: 10px
+    }
+
+    .form-group label {
+      display: block;
+      font-size: 11px;
+      color: var(--muted);
+      margin-bottom: 4px;
+      font-weight: 500
+    }
+
+    .form-group input {
+      width: 100%;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 7px 10px;
+      border-radius: 7px;
+      font-size: 13px;
+      font-family: inherit;
+      outline: none;
+    }
+
+    .form-group input:focus {
+      border-color: var(--accent)
+    }
+
+    .save-status {
+      font-size: 11px;
+      height: 16px;
+      transition: color .3s
+    }
+
+    /* No data */
+    .no-data {
+      text-align: center;
+      color: var(--muted);
+      font-size: 12px;
+      padding: 20px 0
+    }
+
+    /* ── Utility ─────────────────────────────────────────── */
+    .flex-row {
+      display: flex;
+      gap: 8px
+    }
+
+    .mt-8 {
+      margin-top: 8px
+    }
+
+    .mt-12 {
+      margin-top: 12px
+    }
+
+    .pulse-icon {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 0 rgba(255, 123, 0, 0.4);
+      animation: pulse 2s infinite;
+    }
+
+    @keyframes pulse {
+      0% {
+        box-shadow: 0 0 0 0 rgba(255, 123, 0, 0.4);
+      }
+
+      70% {
+        box-shadow: 0 0 0 10px rgba(255, 123, 0, 0);
+      }
+
+      100% {
+        box-shadow: 0 0 0 0 rgba(255, 123, 0, 0);
+      }
+    }
+
+    .btn-loading {
+      position: relative;
+      color: transparent !important;
+      pointer-events: none;
+    }
+
+    .btn-loading::after {
+      content: "";
+      position: absolute;
+      width: 16px;
+      height: 16px;
+      top: 50%;
+      left: 50%;
+      margin: -8px 0 0 -8px;
+      border: 2px solid rgba(255, 255, 255, 0.3);
+      border-radius: 50%;
+      border-top-color: #fff;
+      animation: spin 0.6s linear infinite;
+    }
+
+    @keyframes spin {
+      to {
+        transform: rotate(360deg);
+      }
+    }
+
+    .nav-card-active {
+      animation: slideIn 0.3s ease-out;
+    }
+
+    @keyframes slideIn {
+      from {
+        transform: translateY(20px);
+        opacity: 0;
+      }
+
+      to {
+        transform: translateY(0);
+        opacity: 1;
+      }
+    }
+
+    @keyframes radarPulse {
+      0% {
+        transform: scale(0.5);
+        opacity: 0;
+      }
+
+      50% {
+        opacity: 0.15;
+      }
+
+      100% {
+        transform: scale(1.5);
+        opacity: 0;
+      }
+    }
+
+    .text-muted {
+      color: var(--muted);
+      font-size: 11px;
+    }
+
+    .text-green {
+      color: var(--green)
+    }
+
+    .text-red {
+      color: var(--red)
+    }
+  </style>
+</head>
+
+<body>
+  <div class="app">
+
+    <!-- ── Top Bar ──────────────────────────────────────────── -->
+    <div class="topbar">
+      <div class="logo">
+        <span>👁</span>
+        <div>
+          <div>Visual Assistant</div>
+          <div style="font-size:10px;font-weight:400;color:var(--muted)">Crowd &amp; Safety Intelligence</div>
+        </div>
+      </div>
+      <div class="topbar-right">
+        <div class="status-pill">
+          <div class="status-dot" id="statusDot"></div>
+          <span id="statusText">Camera off</span>
+        </div>
+        <div class="status-pill" style="gap:8px">
+          <span>👤 {{ user.full_name or user.username }}</span>
+          <a href="/logout" style="color:var(--red);text-decoration:none;font-weight:600;font-size:11px">Logout</a>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── Body ─────────────────────────────────────────────── -->
+    <div class="body">
+
+      <!-- Camera pane -->
+      <div class="camera-pane">
+        <div class="camera-header">
+          <h2>📷 Live Feed</h2>
+          <div class="cam-btns">
+            <button class="btn btn-green" id="startBtn" onclick="startCamera()">▶ Start Camera</button>
+            <button class="btn btn-ghost" id="pauseBtn" onclick="togglePause()" disabled>⏸ Pause</button>
+            <button class="btn btn-red" id="stopBtn" onclick="stopCamera()" disabled>⏹ Stop</button>
+          </div>
+        </div>
+
+        <div class="feed-wrap" id="feedWrap">
+          <div class="placeholder" id="placeholder">
+            <div class="emoji">👁</div>
+            <p>Visual Assistant is ready</p>
+            <p class="hint">Press ▶ Start Camera to begin</p>
+          </div>
+          <img id="liveFeed" src="" style="display:none" alt="Live feed" />
+          <!-- impact overlay removed per user request -->
+        </div>
+
+        <div class="source-row">
+          <label>Source:</label>
+          <input type="text" id="srcInput" value="{{ camera_source or '1' }}"
+            placeholder="1 = external cam, 0 = webcam" />
+          <span class="text-muted" style="white-space:nowrap">(1 = external)</span>
+        </div>
+      </div>
+
+      <!-- Sidebar -->
+      <div class="sidebar">
+        <div class="tabs">
+          <div class="tab active" onclick="switchTab('crowd',this)">👥 Crowd</div>
+          <div class="tab" onclick="switchTab('voice',this)">🔊 Voice</div>
+          <div class="tab" onclick="switchTab('incidents',this)">🎬 Events</div>
+          <div class="tab" onclick="switchTab('analytics',this)">📊 Analytics</div>
+          <div class="tab" onclick="switchTab('settings',this)">⚙ Setup</div>
+        </div>
+
+        <!-- ── Crowd Tab ──────────────────────────────────── -->
+        <div class="tab-content active" id="tab-crowd">
+
+          <!-- Impact card removed per user request -->
+
+          <div class="card">
+            <div class="card-title">🏙 Crowd Level</div>
+            <div class="crowd-level text-green" id="crowdLevel">—</div>
+            <div class="crowd-grid">
+              <div class="stat-box">
+                <div class="emoji">🔴</div>
+                <div class="val" id="statClose">—</div>
+                <div class="lbl">Close</div>
+              </div>
+              <div class="stat-box">
+                <div class="emoji">🟠</div>
+                <div class="val" id="statNearby">—</div>
+                <div class="lbl">Nearby</div>
+              </div>
+              <div class="stat-box">
+                <div class="emoji">🟢</div>
+                <div class="val" id="statFar">—</div>
+                <div class="lbl">Far</div>
+              </div>
+              <div class="stat-box">
+                <div class="emoji">👤</div>
+                <div class="val" id="statTotal">—</div>
+                <div class="lbl">Total</div>
+              </div>
+            </div>
+            <span class="motion-badge" id="motionBadge">—</span>
+          </div>
+
+          <!-- Impact Test removed per user request -->
+
+          <!-- AntiGravity Health Card -->
+          <div class="card">
+            <div class="card-title" style="display:flex;justify-content:space-between;align-items:center">
+              <span>🩺 HEALTH MONITORING</span>
+              <div id="healthBadge" class="badge"
+                style="background:var(--green);color:white;font-size:10px;padding:2px 8px;border-radius:10px">NORMAL
+              </div>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px">
+              <div class="stat-item">
+                <div class="stat-label" style="font-size:10px">Fall Prob.</div>
+                <div id="statFallConf" class="stat-val" style="color:var(--green);font-size:16px">0%</div>
+              </div>
+              <div class="stat-item">
+                <div class="stat-label" style="font-size:10px">Severity</div>
+                <div id="statSeverity" class="stat-val" style="font-size:16px">—</div>
+              </div>
+            </div>
+            <div id="impactStatus"
+              style="font-size:12px;color:var(--muted);background:var(--surface2);padding:8px;border-radius:6px;border-left:3px solid var(--border)">
+              Monitoring person tracking and impact signals...
+            </div>
+          </div>
+
+          <!-- Model Telemetry Table -->
+          <div class="card">
+            <div class="card-title">📊 MODEL TELEMETRY (REAL-TIME)</div>
+            <div style="overflow-x:auto">
+              <table style="width:100%;font-size:11px;border-collapse:collapse" id="telemetryTable">
+                <thead>
+                  <tr style="border-bottom:1px solid var(--border);color:var(--muted);text-align:left">
+                    <th style="padding:4px">Time</th>
+                    <th style="padding:4px">Person</th>
+                    <th style="padding:4px">Zones (D,M,S)</th>
+                  </tr>
+                </thead>
+                <tbody id="telemetryBody">
+                  <tr>
+                    <td colspan="3" class="no-data" style="padding:10px">Waiting for data...</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+
+        <!-- ── Voice Tab ──────────────────────────────────── -->
+        <div class="tab-content" id="tab-voice">
+          <div class="card">
+            <div class="card-title">🔊 Audio Controls</div>
+
+            <div class="ctrl-row">
+              <label>Volume</label>
+              <input type="range" min="0" max="100" value="80" id="volSlider" oninput="updateVolume(this.value)" />
+              <span class="val-display" id="volDisplay">80%</span>
+            </div>
+
+            <div class="card-title" style="margin-top:1.5rem">🎭 HAMLERC Identity</div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px">
+              <button class="btn btn-ghost" id="btnMale" onclick="setHamlercVoice('male')" style="padding:12px">👨 Male
+                (Steady)</button>
+              <button class="btn btn-ghost" id="btnFemale" onclick="setHamlercVoice('female')" style="padding:12px">👩
+                Female (Warm)</button>
+            </div>
+
+            <div class="ctrl-row">
+              <label>Speech Rate</label>
+              <span class="val-display" id="coolDisplay">160 wpm</span>
+            </div>
+            <div style="display:flex;gap:8px;margin-bottom:12px">
+              <button class="btn btn-ghost btn-full"
+                onclick="socket.emit('hamlerc_command', { command: 'set_speed_delta', value: -15 })">🐢 Slower</button>
+              <button class="btn btn-ghost btn-full"
+                onclick="socket.emit('hamlerc_command', { command: 'set_speed_delta', value: 15 })">🐇 Faster</button>
+            </div>
+
+            <button class="btn btn-primary-ghost btn-full" onclick="testHamlercVoice()" style="margin-top:8px">📣 Test
+              HAMLERC Voice</button>
+
+            <div class="toggle-row" style="margin-top:10px">
+              <label>Mute all voice</label>
+              <div class="toggle" id="muteToggle" onclick="toggleMute()"></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">💬 Last Spoken</div>
+            <div id="lastSpoken" class="text-muted" style="font-size:13px;font-style:italic">—</div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">⚙ Quick Controls</div>
+            <div class="flex-row">
+              <button class="btn btn-ghost btn-sm" id="pauseBtn2" onclick="togglePause()">⏸ Pause</button>
+              <button class="btn btn-ghost btn-sm" onclick="stopCamera()">⏹ Stop Cam</button>
+            </div>
+          </div>
+        </div>
+
+
+        <!-- ── Events Tab ─────────────────────────────────── -->
+        <div class="tab-content" id="tab-incidents">
+          <div class="card">
+            <div class="card-title">🎬 Incident History</div>
+            <div id="incidentList">
+              <div class="no-data">No incidents recorded</div>
+            </div>
+          </div>
+          <button class="btn btn-ghost btn-sm btn-full" onclick="clearIncidents()">🗑 Clear history</button>
+        </div>
+
+        <!-- ── Analytics Tab ─────────────────────────────────── -->
+        <div class="tab-content" id="tab-analytics">
+          <!-- Tan: Traffic -->
+          <div class="card">
+            <div class="card-title">🚥 Traffic Flow (Tan)</div>
+            <div style="overflow-x:auto">
+              <table style="width:100%;font-size:11px;border-collapse:collapse">
+                <thead>
+                  <tr style="border-bottom:1px solid var(--border);color:var(--muted);text-align:left">
+                    <th style="padding:4px">Time</th>
+                    <th style="padding:4px">People</th>
+                    <th style="padding:4px">Level</th>
+                  </tr>
+                </thead>
+                <tbody id="tanBody">
+                  <tr>
+                    <td colspan="3" class="no-data">Loading traffic logs...</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Wan: Warnings -->
+          <div class="card">
+            <div class="card-title">⚠️ Warnings Log (Wan)</div>
+            <div style="overflow-x:auto">
+              <table style="width:100%;font-size:11px;border-collapse:collapse">
+                <thead>
+                  <tr style="border-bottom:1px solid var(--border);color:var(--muted);text-align:left">
+                    <th style="padding:4px">Time</th>
+                    <th style="padding:4px">Event</th>
+                    <th style="padding:4px">Severity</th>
+                  </tr>
+                </thead>
+                <tbody id="wanBody">
+                  <tr>
+                    <td colspan="3" class="no-data">Loading warnings...</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Som: Summary -->
+          <div class="card">
+            <div class="card-title">📈 Daily Summary (Som)</div>
+            <div style="overflow-x:auto">
+              <table style="width:100%;font-size:11px;border-collapse:collapse">
+                <thead>
+                  <tr style="border-bottom:1px solid var(--border);color:var(--muted);text-align:left">
+                    <th style="padding:4px">Date</th>
+                    <th style="padding:4px">Total Traffic</th>
+                    <th style="padding:4px">Score</th>
+                  </tr>
+                </thead>
+                <tbody id="somBody">
+                  <tr>
+                    <td colspan="3" class="no-data">Loading summary...</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- ── Settings Tab ───────────────────────────────── -->
+        <div class="tab-content" id="tab-settings">
+
+          <div class="card">
+            <div class="card-title">📧 Caretaker Alert (Gmail)</div>
+
+            <div class="form-group">
+              <label>Sender Gmail address</label>
+              <input type="email" id="senderEmail" placeholder="mydevice@gmail.com" />
+            </div>
+            <div class="form-group">
+              <label>Gmail App Password (16 chars)</label>
+              <input type="password" id="appPassword" placeholder="xxxx xxxx xxxx xxxx" />
+            </div>
+            <div class="form-group">
+              <label>Caretaker Email</label>
+              <input type="email" id="caretakerEmail" placeholder="caretaker@example.com" />
+            </div>
+            <div class="form-group">
+              <label>Caretaker ID (Account Username)</label>
+              <input type="text" id="caretakerId" placeholder="caretaker_username" />
+            </div>
+            <div class="form-group">
+              <label>Person's name</label>
+              <input type="text" id="personName" placeholder="e.g. Rahul" />
+            </div>
+            <div class="form-group">
+              <label>Sender Phone (e.g. 9092266566)</label>
+              <input type="text" id="senderPhone" placeholder="Sender mobile number" />
+            </div>
+            <div class="form-group">
+              <label>Caretaker Phone (e.g. 9994352852)</label>
+              <input type="text" id="caretakerPhone" placeholder="Receiver mobile number" />
+            </div>
+
+            <div class="form-group">
+              <label>Mobile Carrier (for free SMS)</label>
+              <select id="mobileCarrier"
+                style="width: 100%; background: var(--surface2); border: 1px solid var(--border); color: var(--text); padding: 7px 10px; border-radius: 7px; font-size: 13px; font-family: inherit; outline: none;">
+                <option value="">-- Select Carrier --</option>
+                <optgroup label="India">
+                  <option value="jio" selected>Jio</option>
+                  <option value="airtel">Airtel</option>
+                  <option value="vi">Vi (Vodafone Idea)</option>
+                  <option value="bsnl">BSNL</option>
+                </optgroup>
+                <optgroup label="USA">
+                  <option value="verizon">Verizon</option>
+                  <option value="at&t">AT&T</option>
+                  <option value="t-mobile">T-Mobile</option>
+                  <option value="google_fi">Google Fi</option>
+                </optgroup>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label>Camera Source</label>
+              <input type="text" id="cameraSource" value="{{ camera_source or '1' }}"
+                placeholder="1 = external, 0 = webcam" />
+            </div>
+
+            <div class="flex-row mt-8">
+              <button class="btn btn-accent" onclick="saveConfig()">💾 Save</button>
+              <button class="btn btn-ghost" onclick="sendTestAlert()">🔔 Test Alert (Email)</button>
+            </div>
+            <div class="save-status mt-8" id="saveStatus"></div>
+          </div>
+
+          <!-- n8n Manual Trigger Card -->
+          <div class="card" style="border-color:var(--purple); background:rgba(188, 140, 255, 0.05)">
+            <div class="card-title" style="color:var(--purple)">🧪 Manual Workflow Trigger</div>
+            <p class="text-muted" style="margin-bottom:12px">Use this to test your n8n workflow instantly. It will mark
+              a 'Fall Detected' in the database.</p>
+            <button class="btn btn-full" style="background:var(--purple); color:white" onclick="triggerN8nTest()"
+              id="n8nBtn">
+              🚨 Trigger Caretaker Alerts (SMS & Email)
+            </button>
+            <div style="text-align:center; margin-top:12px">
+              <a href="/simulation" class="btn btn-ghost" style="font-size:0.8rem">📡 Open Live Pipeline Monitor</a>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">💥 Impact Sensitivity</div>
+            <p class="text-muted" style="margin-bottom:8px">Lower = triggers easier. Higher = only strong impacts.</p>
+            <div class="ctrl-row">
+              <label>Multiplier</label>
+              <input type="range" min="2" max="15" value="5" step="0.5" id="sensitSlider"
+                oninput="updateSensitivity(this.value)" />
+              <span class="val-display" id="sensitDisplay">5×</span>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">🎬 Recording Timing</div>
+            <div class="ctrl-row">
+              <label>Pre-clip (s)</label>
+              <input type="range" min="5" max="60" value="20" id="preSlider"
+                oninput="document.getElementById('preDisp').textContent=this.value+'s'" />
+              <span class="val-display" id="preDisp">20s</span>
+            </div>
+            <div class="ctrl-row">
+              <label>Post-clip (s)</label>
+              <input type="range" min="5" max="30" value="10" id="postSlider"
+                oninput="document.getElementById('postDisp').textContent=this.value+'s'" />
+              <span class="val-display" id="postDisp">10s</span>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">📋 Gmail App Password Help</div>
+            <div class="text-muted" style="line-height:1.7;font-size:11px">
+              1. Enable <strong style="color:var(--text)">2-Step Verification</strong> on your Gmail.<br />
+              2. Visit <strong style="color:var(--accent2)">myaccount.google.com/apppasswords</strong><br />
+              3. Create App Password → name it "Visual Assistant".<br />
+              4. Copy the 16-character code and paste above.<br /><br />
+              Videos are saved in: <code style="color:var(--yellow)">visual_assistant/incidents/</code>
+            </div>
+          </div>
+        </div>
+      </div><!-- /sidebar -->
+    </div><!-- /body -->
+  </div><!-- /app -->
+
+  <script>
+    const socket = io();
+    let cameraRunning = false, paused = false, muted = false, autoVol = true;
+    let impactTimer = null;
+    let lastGps = { lat: 12.99031, lon: 80.24892 };
+
+    // ── Geolocation Watcher ────────────────────────────────────────────────
+    if ("geolocation" in navigator) {
+      navigator.geolocation.watchPosition(
+        (position) => {
+          const lat = position.coords.latitude;
+          const lon = position.coords.longitude;
+
+          // Only send if moved significantly (> 0.0001 degrees ~ 11m) 
+          // or if it's the first time
+          const dist = Math.sqrt(Math.pow(lat - lastGps.lat, 2) + Math.pow(lon - lastGps.lon, 2));
+          if (dist > 0.0001 || lastGps.lat === 0) {
+            lastGps = { lat, lon };
+            socket.emit('update_gps', { lat, lon });
+            console.log('GPS Update:', lat, lon);
+          }
+        },
+        (error) => {
+          console.warn("Geolocation error:", error.message);
+          setStatus("Location blocked", false);
+        },
+        { enableHighAccuracy: true, timeout: 20000, maximumAge: 10000 }
+      );
+    } else {
+      console.warn("Geolocation not supported by this browser.");
+    }
+
+    // ── Socket events ─────────────────────────────────────────────────────
+    socket.on('connect', () => console.log('Connected'));
+    socket.on('disconnect', () => setStatus('Disconnected', false));
+
+    socket.on('camera_status', d => {
+      if (d.running !== undefined) {
+        cameraRunning = d.running;
+        updateCameraUI();
+      }
+      if (d.paused !== undefined) paused = d.paused;
+    });
+
+    socket.on('stats', d => {
+      console.log('Stats received:', d);
+      // Ensure UI reflects active state if we are getting data
+      if (!cameraRunning) {
+        cameraRunning = true;
+        updateCameraUI();
+      }
+      const lvlColors = { LOW: 'var(--green)', MEDIUM: 'var(--orange)', HIGH: 'var(--red)' };
+      document.getElementById('crowdLevel').textContent = d.level;
+      document.getElementById('crowdLevel').style.color = lvlColors[d.level] || 'var(--muted)';
+      document.getElementById('statClose').textContent = d.close;
+      document.getElementById('statNearby').textContent = d.nearby;
+      document.getElementById('statFar').textContent = d.far;
+      document.getElementById('statTotal').textContent = d.total;
+      document.getElementById('motionBadge').textContent = d.stationary ? '📍 STATIONARY' : '🚶 MOVING';
+
+      // Auto voice label update
+      if (d.close > 0 || d.nearby > 0) {
+        let parts = [];
+        if (d.close) parts.push(`${d.close} Very close`);
+        if (d.nearby) parts.push(`${d.nearby} Nearby`);
+        document.getElementById('lastSpoken').textContent = parts.join(' · ');
+      } else {
+        document.getElementById('lastSpoken').textContent = 'Safe zone. No people nearby.';
+      }
+
+      if (d.impact) triggerImpactUI();
+    });
+
+
+    socket.on('impact', d => {
+      // Impact events are logged but UI banners are suppressed.
+      appendIncident({ time: d.time, label: d.label, status: 'Recording clip…' });
+    });
+
+
+    socket.on('health_update', d => {
+      const badge = document.getElementById('healthBadge');
+      const conf = document.getElementById('statFallConf');
+      const sev = document.getElementById('statSeverity');
+      const status = document.getElementById('impactStatus');
+
+      if (d.severity === 'normal') {
+        badge.textContent = 'NORMAL';
+        badge.style.background = 'var(--green)';
+        conf.style.color = 'var(--green)';
+      } else {
+        badge.textContent = d.severity.toUpperCase();
+        badge.style.background = d.severity === 'critical' || d.severity === 'high' ? 'var(--red)' : 'var(--orange)';
+        conf.style.color = badge.style.background;
+      }
+
+      conf.textContent = Math.round(d.confidence * 100) + '%';
+      sev.textContent = d.severity === 'normal' ? '—' : d.severity.toUpperCase();
+      if (d.label) status.textContent = d.label;
+    });
+
+    socket.on('gps_update', d => {
+      if (d.location) document.getElementById('gpsCoordLabel').textContent = d.location;
+      if (d.status) document.getElementById('gpsStatusText').textContent = d.status;
+    });
+
+    socket.on('incidents_update', list => {
+      renderIncidents(list);
+    });
+
+    socket.on('error', d => {
+      alert('Error: ' + d.msg);
+      cameraRunning = false;
+      updateCameraUI();
+    });
+
+    // ── Camera controls ───────────────────────────────────────────────────
+    function startCamera() {
+      const src = document.getElementById('srcInput').value.trim() || '0';
+      socket.emit('start_camera', { source: src });
+      document.getElementById('placeholder').style.display = 'none';
+      document.getElementById('liveFeed').src = '/video_feed?t=' + Date.now();
+      document.getElementById('liveFeed').style.display = 'block';
+      setStatus('Initializing…', true);
+    }
+
+    function stopCamera() {
+      // Immediately update local state and UI so buttons respond at once
+      cameraRunning = false;
+      paused = false;
+      updateCameraUI();
+      document.getElementById('liveFeed').style.display = 'none';
+      document.getElementById('liveFeed').src = '';
+      document.getElementById('placeholder').style.display = 'flex';
+      document.getElementById('crowdLevel').textContent = '—';
+      ['statClose', 'statNearby', 'statFar', 'statTotal', 'motionBadge'].forEach(i => document.getElementById(i).textContent = '—');
+      document.getElementById('pauseBtn').textContent = '⏸ Pause';
+      setStatus('Camera off', false);
+      // Notify server to stop threads
+      socket.emit('stop_camera');
+    }
+
+    function togglePause() {
+      paused = !paused;
+      socket.emit('pause_camera', { paused });
+      const t = paused ? '▶ Resume' : '⏸ Pause';
+      document.getElementById('pauseBtn').textContent = t;
+    }
+
+    // ── Voice controls ────────────────────────────────────────────────────
+    function updateVolume(v) {
+      document.getElementById('volDisplay').textContent = v + '%';
+      // Route through hamlerc_command which has a backend handler
+      socket.emit('hamlerc_command', { command: 'set_volume', value: v / 100 });
+    }
+
+    function updateCooldown(v) {
+      document.getElementById('coolDisplay').textContent = v + 's';
+      socket.emit('set_cooldown', { cooldown: parseFloat(v) });
+    }
+
+    function toggleMute() {
+      muted = !muted;
+      const el = document.getElementById('muteToggle');
+      el.classList.toggle('on', muted);
+      socket.emit('mute', { muted });
+    }
+
+    function toggleAutoVol() {
+      autoVol = !autoVol;
+      document.getElementById('autoVolToggle').classList.toggle('on', autoVol);
+    }
+
+
+
+
+    // ── Incidents ─────────────────────────────────────────────────────────
+    function appendIncident(entry) {
+      const list = document.getElementById('incidentList');
+      if (list.querySelector('.no-data')) list.innerHTML = '';
+      const d = document.createElement('div');
+      d.className = 'inc-entry';
+      let clipHtml = entry.clip ? `<a href="/incidents/${entry.clip}" target="_blank" class="btn btn-ghost btn-sm mt-8" style="font-size:10px;padding:4px 8px">🎬 View Clip</a>` : '';
+      d.innerHTML = `<div class="inc-time">${entry.time}</div>
+               <div class="inc-label">⚠️ ${entry.label}</div>
+               <div class="inc-status">${entry.status || ''}</div>
+               ${clipHtml}`;
+      list.prepend(d);
+    }
+
+    function renderIncidents(list) {
+      const el = document.getElementById('incidentList');
+      if (!list || !list.length) { el.innerHTML = '<div class="no-data">No incidents recorded</div>'; return; }
+      el.innerHTML = '';
+      list.forEach(e => appendIncident(e));
+    }
+
+    function clearIncidents() {
+      document.getElementById('incidentList').innerHTML = '<div class="no-data">No incidents recorded</div>';
+    }
+
+    // Impact UI suppressed: keep functions as no-ops to avoid errors from leftover calls
+    function triggerImpactUI() { /* no-op: impact UI suppressed */ }
+    function simulateImpact() { /* no-op: impact test removed */ }
+
+    // ── Settings ──────────────────────────────────────────────────────────
+    function saveConfig() {
+      const cfg = {
+        sender_email: document.getElementById('senderEmail').value.trim(),
+        sender_password: document.getElementById('appPassword').value.trim(),
+        caretaker_email: document.getElementById('caretakerEmail').value.trim(),
+        caretaker_id: document.getElementById('caretakerId').value.trim(),
+        person_name: document.getElementById('personName').value.trim(),
+        sender_phone: document.getElementById('senderPhone').value.trim(),
+        caretaker_phone: document.getElementById('caretakerPhone').value.trim(),
+        mobile_carrier: document.getElementById('mobileCarrier').value,
+        camera_source: document.getElementById('cameraSource').value.trim() || '1',
+      };
+      fetch('/api/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cfg) })
+        .then(r => r.json()).then(d => {
+          const s = document.getElementById('saveStatus');
+          if (d.ok) {
+            s.style.color = 'var(--green)';
+            s.textContent = '✅ Saved! Alert sender updated.';
+            // Re-populate fields from confirmed server config
+            if (d.config) {
+              if (d.config.sender_email) document.getElementById('senderEmail').value = d.config.sender_email;
+              if (d.config.caretaker_email) document.getElementById('caretakerEmail').value = d.config.caretaker_email;
+              if (d.config.person_name) document.getElementById('personName').value = d.config.person_name;
+              if (d.config.sender_phone) document.getElementById('senderPhone').value = d.config.sender_phone;
+              if (d.config.caretaker_phone) document.getElementById('caretakerPhone').value = d.config.caretaker_phone;
+              if (d.config.mobile_carrier) document.getElementById('mobileCarrier').value = d.config.mobile_carrier;
+              if (d.config.camera_source) {
+                document.getElementById('cameraSource').value = d.config.camera_source;
+                document.getElementById('srcInput').value = d.config.camera_source;
+              }
+            }
+          } else {
+            s.style.color = 'var(--red)';
+            s.textContent = '❌ Save failed!';
+          }
+          setTimeout(() => s.textContent = '', 4000);
+        }).catch(() => {
+          const s = document.getElementById('saveStatus');
+          s.style.color = 'var(--red)';
+          s.textContent = '❌ Network error';
+          setTimeout(() => s.textContent = '', 4000);
+        });
+    }
+
+    function triggerN8nTest() {
+      const btn = document.getElementById('n8nBtn');
+      const s = document.getElementById('saveStatus');
+      const oldText = btn.textContent;
+
+      btn.disabled = true;
+      btn.textContent = '⏱ Triggering...';
+      s.textContent = 'Triggering n8n workflow...';
+      s.style.color = 'var(--purple)';
+
+      fetch('/api/trigger_n8n_test', { method: 'POST' })
+        .then(r => r.json())
+        .then(d => {
+          if (d.ok) {
+            s.style.color = 'var(--green)';
+            s.textContent = '✅ ' + d.msg;
+          } else {
+            s.style.color = 'var(--red)';
+            s.textContent = '❌ ' + (d.error || 'Trigger failed');
+          }
+          setTimeout(() => {
+            s.textContent = '';
+            btn.disabled = false;
+            btn.textContent = oldText;
+          }, 5000);
+        }).catch(() => {
+          s.style.color = 'var(--red)';
+          s.textContent = '❌ Network error';
+          btn.disabled = false;
+          btn.textContent = oldText;
+        });
+    }
+
+    function sendTestAlert() {
+      const s = document.getElementById('saveStatus');
+      s.style.color = '#f59e0b';
+      s.textContent = '📹 Capturing clip then sending Email & SMS…';
+      // Fire-and-forget — result comes via socket event below
+      fetch('/api/test_alert', { method: 'POST' })
+        .then(r => r.json())
+        .then(d => {
+          if (!d.sending) {
+            // Instant failure (not configured or pre-check failed)
+            s.style.color = 'var(--red)';
+            s.textContent = '❌ ' + (d.error || 'Not configured');
+            setTimeout(() => s.textContent = '', 6000);
+          }
+          // If d.sending === true, result will come via 'test_alert_result' socket event
+        }).catch(() => {
+          s.style.color = 'var(--red)';
+          s.textContent = '❌ Could not reach server';
+          setTimeout(() => s.textContent = '', 4000);
+        });
+    }
+
+    // Async test-alert result from SMTP background thread
+    socket.on('test_alert_result', d => {
+      const s = document.getElementById('saveStatus');
+      if (d.ok === null || d.ok === undefined) {
+        // Intermediate status update (recording in progress) — amber
+        s.style.color = '#f59e0b';
+        s.textContent = d.msg;
+      } else if (d.ok) {
+        // Final success — green, linger 12s to read clip name
+        s.style.color = 'var(--green)';
+        s.textContent = d.msg;
+        setTimeout(() => s.textContent = '', 12000);
+      } else {
+        // Final failure — red
+        s.style.color = 'var(--red)';
+        s.textContent = '❌ ' + d.error;
+        setTimeout(() => s.textContent = '', 8000);
+      }
+    });
+
+    function updateSensitivity(v) {
+      const val = parseFloat(v).toFixed(1);
+      document.getElementById('sensitDisplay').textContent = val + '×';
+      socket.emit('set_sensitivity', { sensitivity: parseFloat(val) });
+    }
+
+    // ── Tabs ──────────────────────────────────────────────────────────────
+    function switchTab(name, el) {
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+      el.classList.add('active');
+      document.getElementById('tab-' + name).classList.add('active');
+
+      if (name === 'analytics') {
+        fetchTan();
+        fetchWan();
+        fetchSom();
+      }
+    }
+
+    function fetchTan() {
+      fetch('/api/tan')
+        .then(r => r.json())
+        .then(data => {
+          const body = document.getElementById('tanBody');
+          if (!data || data.length === 0) {
+            body.innerHTML = '<tr><td colspan="3" class="no-data">No traffic logs found</td></tr>';
+            return;
+          }
+          body.innerHTML = data.map(row => `
+            <tr style="border-bottom:1px solid var(--border)">
+              <td style="padding:4px">${new Date(row.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</td>
+              <td style="padding:4px">${row.person_count}</td>
+              <td style="padding:4px;color:${row.crowd_level === 'HIGH' ? 'var(--red)' : row.crowd_level === 'MEDIUM' ? 'var(--orange)' : 'var(--green)'}">${row.crowd_level}</td>
+            </tr>
+          `).join('');
+        });
+    }
+
+    function fetchWan() {
+      fetch('/api/wan')
+        .then(r => r.json())
+        .then(data => {
+          const body = document.getElementById('wanBody');
+          if (!data || data.length === 0) {
+            body.innerHTML = '<tr><td colspan="3" class="no-data">No warnings logged</td></tr>';
+            return;
+          }
+          body.innerHTML = data.map(row => `
+            <tr style="border-bottom:1px solid var(--border)">
+              <td style="padding:4px">${new Date(row.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</td>
+              <td style="padding:4px;color:var(--red);font-weight:600">${row.event_type}</td>
+              <td style="padding:4px;text-transform:capitalize">${row.severity}</td>
+            </tr>
+          `).join('');
+        });
+    }
+
+    function fetchSom() {
+      fetch('/api/som')
+        .then(r => r.json())
+        .then(data => {
+          const body = document.getElementById('somBody');
+          if (!data || data.length === 0) {
+            body.innerHTML = '<tr><td colspan="3" class="no-data">No daily summaries yet</td></tr>';
+            return;
+          }
+          body.innerHTML = data.map(row => `
+            <tr style="border-bottom:1px solid var(--border)">
+              <td style="padding:4px">${row.date}</td>
+              <td style="padding:4px">${row.total_traffic || row.total_people}</td>
+              <td style="padding:4px;font-weight:700;color:var(--yellow)">${row.safety_score}%</td>
+            </tr>
+          `).join('');
+        });
+    }
+
+    // ── UI helpers ────────────────────────────────────────────────────────
+    function setStatus(msg, active) {
+      document.getElementById('statusText').textContent = msg;
+      document.getElementById('statusDot').classList.toggle('active', active);
+    }
+
+    function updateCameraUI() {
+      document.getElementById('startBtn').disabled = cameraRunning;
+      document.getElementById('stopBtn').disabled = !cameraRunning;
+      document.getElementById('pauseBtn').disabled = !cameraRunning;
+      if (cameraRunning) setStatus('Running', true);
+    }
+
+    function setHamlercVoice(gender) {
+      socket.emit('hamlerc_command', { command: 'set_gender', value: gender });
+    }
+
+    function testHamlercVoice() {
+      setTimeout(() => {
+        socket.emit('hamlerc_command', { command: 'test_voice' });
+      }, 100);
+    }
+
+    // ── HAMLERC KEYBOARD SHORTCUTS ───────────────────────────────────────
+    document.addEventListener('keydown', (e) => {
+      const key = e.key.toUpperCase();
+
+      // Volume
+      if (key === '+') socket.emit('hamlerc_command', { command: 'volume_up' });
+      if (key === '-') socket.emit('hamlerc_command', { command: 'volume_down' });
+      if (key === 'M') socket.emit('hamlerc_command', { command: 'toggle_mute' });
+      if (key === '0') socket.emit('hamlerc_command', { command: 'set_volume', value: 0.1 });
+      if (key === '5') socket.emit('hamlerc_command', { command: 'set_volume', value: 0.5 });
+      if (key === '9') socket.emit('hamlerc_command', { command: 'set_volume', value: 0.9 });
+
+      // Voice & Speed
+      if (key === 'F') socket.emit('hamlerc_command', { command: 'set_gender', value: 'female' });
+      if (key === 'A') socket.emit('hamlerc_command', { command: 'set_gender', value: 'male' });
+      if (key === 'S') socket.emit('hamlerc_command', { command: 'set_speed_delta', value: -15 });
+      if (key === 'W') socket.emit('hamlerc_command', { command: 'set_speed_delta', value: 15 });
+      if (key === 'R') socket.emit('hamlerc_command', { command: 'reset' });
+    });
+
+    socket.on('hamlerc_status', d => {
+      // Update sliders/indicators if they exist
+      if (d.volume !== undefined) {
+        const vol = Math.round(d.volume * 100);
+        document.getElementById('volSlider').value = vol;
+        document.getElementById('volDisplay').textContent = vol + '%';
+      }
+      if (d.wpm !== undefined) {
+        document.getElementById('coolDisplay').textContent = d.wpm + ' wpm';
+      }
+      if (d.muted !== undefined) {
+        document.getElementById('muteToggle')?.classList.toggle('on', d.muted);
+      }
+      if (d.gender !== undefined) {
+        const btnM = document.getElementById('btnMale');
+        const btnF = document.getElementById('btnFemale');
+        if (btnM && btnF) {
+          btnM.style.borderColor = (d.gender === 'male') ? 'var(--primary)' : 'rgba(255,255,255,0.1)';
+          btnM.style.background = (d.gender === 'male') ? 'rgba(99,102,241,0.1)' : 'transparent';
+          btnF.style.borderColor = (d.gender === 'female') ? 'var(--primary)' : 'rgba(255,255,255,0.1)';
+          btnF.style.background = (d.gender === 'female') ? 'rgba(99,102,241,0.1)' : 'transparent';
+        }
+      }
+    });
+
+    socket.on('voice_update', d => {
+      if (d.msg) {
+        const ls = document.getElementById('lastSpoken');
+        if (ls) ls.textContent = d.msg;
+      }
+    });
+
+    // Load saved config
+    fetch('/api/config').then(r => r.json()).then(c => {
+      if (c.sender_email) document.getElementById('senderEmail').value = c.sender_email;
+      if (c.sender_password) document.getElementById('appPassword').value = c.sender_password;
+      if (c.caretaker_email) document.getElementById('caretakerEmail').value = c.caretaker_email;
+      if (c.caretaker_id) document.getElementById('caretakerId').value = c.caretaker_id;
+      if (c.person_name) document.getElementById('personName').value = c.person_name;
+      if (c.sender_phone) document.getElementById('senderPhone').value = c.sender_phone;
+      if (c.caretaker_phone) document.getElementById('caretakerPhone').value = c.caretaker_phone;
+      if (c.mobile_carrier) document.getElementById('mobileCarrier').value = c.mobile_carrier;
+      if (c.camera_source) {
+        document.getElementById('cameraSource').value = c.camera_source;
+        document.getElementById('srcInput').value = c.camera_source;
+      }
+    });
+
+    // Load existing incidents
+    fetch('/api/incidents').then(r => r.json()).then(renderIncidents);
+
+    async function updateModelLogs() {
+      try {
+        const r = await fetch("/api/model_logs");
+        const logs = await r.json();
+        const body = document.getElementById("telemetryBody");
+        if (logs && logs.length > 0) {
+          body.innerHTML = logs.map(l => {
+            const time = new Date(l.created_at).toLocaleTimeString();
+            return `<tr><td style="padding:4px;color:var(--muted)">${time}</td><td style="padding:4px;color:var(--yellow)">${l.person_count}</td><td style="padding:4px">${l.zone_status}</td></tr>`;
+          }).join("");
+        }
+      } catch (e) { }
+    }
+    setInterval(updateModelLogs, 2000);
+    setInterval(() => fetch('/api/incidents').then(r => r.json()).then(renderIncidents), 5000);
+  </script>
+</body>
+
+</html>
